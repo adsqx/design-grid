@@ -1,0 +1,20 @@
+{
+  "name": "@adsq/design-grid",
+  "version": "0.1.0",
+  "description": "Development overlay: a modular column and baseline grid measured on real page boxes, with an audit of elements that miss it",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "repository": { "type": "git", "url": "git+https://github.com/adsqx/design-grid.git" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": { "typescript": "5.9.3" }
+}
