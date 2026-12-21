@@ -1,7 +1,7 @@
 # Design Grid
 
 A development overlay for modular grids. It measures the real content boxes of your page, draws columns and
-a baseline over them, and marks boxes whose edges miss the columns. No dependencies, any framework.
+a baseline over them, and marks every box as on or off the grid. No dependencies, any framework.
 
 ## Install
 
@@ -19,14 +19,20 @@ if (import.meta.env.DEV) {
 }
 ```
 
+For one grid across the whole window, target the page shell and audit its regions:
+
+```ts
+mountDesignGrid({ columns: 20, targets: [{ selector: '.shell', gap: 'var(--gap)', inset: 'var(--page-pad)', areas: 'main, aside' }] });
+```
+
 `Ctrl+Alt+G` toggles it. The panel in the corner sets the number of columns (2 to 24) and switches column
-lines, rows and the audit. `?grid=12&baseline=1` opens a page with the grid on. Choices are remembered.
+lines, rows, the audit and measuring. `?grid=12&baseline=1` opens a page with the grid on. Choices are remembered.
 
 ## Options
 
 | Option | Default | |
 |---|---|---|
-| `targets` | `main` | Boxes to draw on: `selector`, own `columns`, own `gap` |
+| `targets` | `main` | Boxes to draw on: `selector`, own `columns`, `gap`, `inset` (page margin) and `areas` (selector of the parts to audit) |
 | `columns` | 12 | Starting number of columns |
 | `divisions` | 2 3 4 6 8 12 16 24 | Choices in the panel |
 | `gap` | 20 | Pixels, a CSS length or a custom property such as `var(--space)` |
@@ -34,9 +40,16 @@ lines, rows and the audit. `?grid=12&baseline=1` opens a page with the grid on. 
 | `tolerance` | 1 | Pixels a box may be off before the audit marks it |
 | `shortcut` | `KeyG` | Pressed with Ctrl+Alt |
 
-`mountDesignGrid()` returns `{ set, state, audit, dispose }`. `audit()` lists the boxes that miss the grid with
-the distance of each edge, so a browser test can assert that a page stays on it. The audit looks at boxes that
-share a row in a flex or grid container spanning the target; text lines and toolbars are ignored.
+The audit marks every laid out box: green with the columns it spans, red with the distance of each edge when it
+misses. Text lines and toolbars are ignored, and a box alone in its row is never marked red.
+
+**Sizes** adds width, height, padding and margin to every audit label at once; without it labels show only columns.
+
+**Measure** shows the box under the pointer: size, padding (green), margin (orange), gap, columns, font and radius.
+`Alt+click` pins a box; the distance from it to the next one you point at is drawn between them.
+
+`mountDesignGrid()` returns `{ set, state, audit, dispose }`. `audit()` lists the same boxes, so a browser test can
+assert that a page stays on its grid: `audit().filter(box => !box.fits)`.
 
 Rows of 2, 3, 4 or 6 equal cards land on 12 columns only when every row uses the same gap. That is the usual
 reason a page misses its grid, and the first thing to check.
