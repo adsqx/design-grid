@@ -32,7 +32,7 @@ lines, rows, the audit and measuring. `?grid=12&baseline=1` opens a page with th
 
 | Option | Default | |
 |---|---|---|
-| `targets` | `main` | Boxes to draw on: `selector`, own `columns`, `gap`, `inset` (page margin) and `areas` (selector of the parts to audit) |
+| `targets` | `main` | Boxes to draw on: `selector`, own `columns`, `gap`, `inset` (page margin), `areas` (selector of the parts to audit) and `media` (use this target only while the query matches, e.g. four columns on phones) |
 | `columns` | 12 | Starting number of columns |
 | `divisions` | 2 3 4 6 8 12 16 24 | Choices in the panel |
 | `gap` | 20 | Pixels, a CSS length or a custom property such as `var(--space)` |
