@@ -56,6 +56,7 @@ const css = `
 .gap{position:fixed;pointer-events:none;background:#d4ff00;color:#000;font:600 10px/14px ui-monospace,monospace;text-align:center;overflow:visible}
 .gap span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 4px;border-radius:3px;background:#d4ff00;white-space:nowrap}
 .panel{position:fixed;left:12px;bottom:12px;display:flex;gap:4px;align-items:center;padding:5px;border-radius:12px;background:#0d0e11ee;box-shadow:0 10px 30px #0008;font:600 10px/1 system-ui;color:#fff;pointer-events:auto}
+@media(max-width:620px){.panel{bottom:auto;top:calc(4px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);overflow-x:auto;box-sizing:border-box}.panel[data-off]>:not(:first-child){display:none}}
 button,select{all:unset;box-sizing:border-box;padding:7px 9px;border-radius:8px;background:#ffffff1a;cursor:pointer;letter-spacing:.06em}
 button[aria-pressed=true]{background:#d4ff00;color:#000}
 button:focus-visible,select:focus-visible{outline:2px solid #d4ff00}
@@ -272,6 +273,7 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
   panel.append(buttons[0]!, select, ...buttons.slice(1));
 
   function show() {
+    panel.toggleAttribute("data-off", !state.on);
     const options = [...new Set([...divisions, state.columns])].sort((a, b) => a - b);
     select.replaceChildren(...options.map(n => Object.assign(document.createElement("option"), { value: String(n), textContent: String(n), selected: n === state.columns })));
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(!!state[toggles[i]![0]])));
