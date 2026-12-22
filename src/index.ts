@@ -103,10 +103,14 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     }).filter(box => box.width > 0 && box.height > 0));
   }
 
-  /** Content of a padded card follows the card, not the page columns. */
+  /** Anything with a surface of its own is a card; what is inside follows the card, not the page columns.
+   * Padding alone counts only on a box that is itself on the audit list, so a padded page wrapper is still audited. */
   function insideCard(element: Element, area: Element, placed: ReadonlyMap<Element, Placement>) {
-    for (let at: Element | null = element; at && at !== area; at = at.parentElement)
-      if (placed.has(at) && parseFloat(getComputedStyle(at).paddingLeft) > 0) return true;
+    for (let at: Element | null = element; at && at !== area; at = at.parentElement) {
+      const look = getComputedStyle(at), n = parseFloat;
+      const filled = look.backgroundImage !== "none" || !/^(transparent|rgba\(.*, 0\))$/.test(look.backgroundColor);
+      if (n(look.borderLeftWidth) > 0 || (filled && n(look.borderTopLeftRadius) > 0) || (placed.has(at) && n(look.paddingLeft) > 0)) return true;
+    }
     return false;
   }
   function audit(): Placement[] {

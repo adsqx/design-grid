@@ -41,7 +41,8 @@ lines, rows, the audit and measuring. `?grid=12&baseline=1` opens a page with th
 | `shortcut` | `KeyG` | Pressed with Ctrl+Alt |
 
 The audit marks every laid out box: green with the columns it spans, red with the distance of each edge when it
-misses. Text lines and toolbars are ignored, and a box alone in its row is never marked red.
+misses. Text lines and toolbars are ignored, a box alone in its row is never marked red, and neither is the content
+of a card (a box with a border, a rounded fill or padding): it follows the card.
 
 **Sizes** adds width, height, padding and margin to every audit label at once; without it labels show only columns.
 
