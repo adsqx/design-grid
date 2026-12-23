@@ -4,6 +4,8 @@ export { fit, tracks, type Fit, type Track } from "./geometry.js";
 export type GridTarget = {
   /** The box the grid belongs to: its content area, without padding. */
   selector: string;
+  /** Only while this media query matches, e.g. four columns under "(max-width:620px)" and the page grid above it. */
+  media?: string;
   /** Fixed number of columns here; otherwise the one chosen in the panel. */
   columns?: number;
   /** Pixels, or a CSS length / custom property read on the target ("var(--gap)"). */
@@ -54,6 +56,7 @@ const css = `
 .gap{position:fixed;pointer-events:none;background:#d4ff00;color:#000;font:600 10px/14px ui-monospace,monospace;text-align:center;overflow:visible}
 .gap span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 4px;border-radius:3px;background:#d4ff00;white-space:nowrap}
 .panel{position:fixed;left:12px;bottom:12px;display:flex;gap:4px;align-items:center;padding:5px;border-radius:12px;background:#0d0e11ee;box-shadow:0 10px 30px #0008;font:600 10px/1 system-ui;color:#fff;pointer-events:auto}
+@media(max-width:620px){.panel{bottom:auto;top:calc(4px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);overflow-x:auto;box-sizing:border-box}.panel[data-off]>:not(:first-child){display:none}}
 button,select{all:unset;box-sizing:border-box;padding:7px 9px;border-radius:8px;background:#ffffff1a;cursor:pointer;letter-spacing:.06em}
 button[aria-pressed=true]{background:#d4ff00;color:#000}
 button:focus-visible,select:focus-visible{outline:2px solid #d4ff00}
@@ -92,7 +95,7 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
   type Box = { target: GridTarget; element: Element; left: number; top: number; width: number; height: number; gap: number; count: number };
   const sizes = new Map<Element, { width: number; gap: number; inset: number }>();
   function boxes(): Box[] {
-    return targets.flatMap(target => [...document.querySelectorAll(target.selector)].map(element => {
+    return targets.filter(target => !target.media || matchMedia(target.media).matches).flatMap(target => [...document.querySelectorAll(target.selector)].map(element => {
       const rect = element.getBoundingClientRect(), look = getComputedStyle(element), n = parseFloat;
       let known = sizes.get(element);
       if (known?.width !== innerWidth) sizes.set(element, known = { width: innerWidth, gap: measure(element, target.gap ?? options.gap ?? 20), inset: measure(element, target.inset ?? 0) });
@@ -103,10 +106,14 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     }).filter(box => box.width > 0 && box.height > 0));
   }
 
-  /** Content of a padded card follows the card, not the page columns. */
+  /** Anything with a surface of its own is a card; what is inside follows the card, not the page columns.
+   * Padding alone counts only on a box that is itself on the audit list, so a padded page wrapper is still audited. */
   function insideCard(element: Element, area: Element, placed: ReadonlyMap<Element, Placement>) {
-    for (let at: Element | null = element; at && at !== area; at = at.parentElement)
-      if (placed.has(at) && parseFloat(getComputedStyle(at).paddingLeft) > 0) return true;
+    for (let at: Element | null = element; at && at !== area; at = at.parentElement) {
+      const look = getComputedStyle(at), n = parseFloat;
+      const filled = look.backgroundImage !== "none" || !/^(transparent|rgba\(.*, 0\))$/.test(look.backgroundColor);
+      if (n(look.borderLeftWidth) > 0 || (filled && n(look.borderTopLeftRadius) > 0) || (placed.has(at) && n(look.paddingLeft) > 0)) return true;
+    }
     return false;
   }
   function audit(): Placement[] {
@@ -141,6 +148,17 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
   const short = (v: number[]) => v[0] === v[2] && v[1] === v[3] ? v[0] === v[1] ? String(v[0]) : `${v[0]} ${v[1]}` : v.join(" ");
   const div = (className: string, look: string) => { const el = document.createElement("div"); el.className = className; el.style.cssText = look; return el; };
   const px = (value: number) => Math.round(value * 100) / 100 + "px";
+  /** Boxes and marks of the last frame. Scrolling moves them; building them again every frame flickers. */
+  let kept: { key: string; el: HTMLElement }[] = [];
+  function paint(items: { key: string; place: string; build: () => HTMLElement }[]) {
+    kept = items.map((item, i) => {
+      const old = kept[i], el = old?.key === item.key ? old.el : item.build();
+      if (el !== old?.el) { if (old) old.el.replaceWith(el); else layer.append(el); }
+      if (el.style.cssText !== item.place) el.style.cssText = item.place;
+      return { key: item.key, el };
+    });
+    while (layer.childElementCount > kept.length) layer.lastElementChild!.remove();
+  }
   let drawn = "", frame = 0, checked = 0, placed: Placement[] = [];
   function draw(now: number) {
     frame = requestAnimationFrame(draw);
@@ -150,27 +168,39 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     const next = JSON.stringify([state, list.map(b => [b.left, b.top, b.width, b.height, b.gap, b.count]), marks.map(m => [m.rect.x, m.rect.y, m.rect.width, m.rect.height])]);
     if (next === drawn) return;
     drawn = next;
-    layer.replaceChildren(...list.map(box => {
-      const el = div("box", `left:${px(box.left)};top:${px(box.top)};width:${px(box.width)};height:${px(box.height)}`);
-      if (state.baseline) {
-        const step = baseline.unit, lead = step * baseline.lead;
-        el.append(div("rows", `background:repeating-linear-gradient(rgb(0 200 185/.42) 0 1px,transparent 1px ${lead}px),repeating-linear-gradient(rgb(0 200 185/.16) 0 1px,transparent 1px ${step}px)`));
-      }
-      if (state.vertical) tracks(box.width, box.count, box.gap).forEach((track, i) => {
-        const column = div("col", `left:${px(track.start)};width:${px(track.end - track.start)}`), label = document.createElement("span");
-        label.textContent = String(i + 1);
-        column.append(label);
-        el.append(column);
-      });
-      return el;
-    }), ...marks.map(({ mark, rect }) => {
-      const el = div("mark", `left:${px(rect.left)};top:${px(rect.top)};width:${px(rect.width)};height:${px(rect.height)}`), label = document.createElement("span");
-      el.toggleAttribute("data-fits", mark.fits);
-      label.textContent = `${mark.from}-${mark.to}` + (mark.fits ? "" : `  L ${mark.left.toFixed(1)}  R ${mark.right.toFixed(1)}`);
-      if (state.sizes) label.textContent += `  ${Math.round(rect.width)} x ${Math.round(rect.height)}  p ${short(spacing(mark.element, "padding"))}  m ${short(spacing(mark.element, "margin"))}`;
-      el.append(label);
-      return el;
-    }));
+    const place = (left: number, top: number, width: number, height: number) => `left: ${px(left)}; top: ${px(top)}; width: ${px(width)}; height: ${px(height)};`;
+    paint([...list.map(box => ({
+      key: JSON.stringify(["box", box.width, box.height, box.gap, box.count, state.vertical, state.baseline]),
+      place: place(box.left, box.top, box.width, box.height),
+      build: () => {
+        const el = div("box", "");
+        if (state.baseline) {
+          const step = baseline.unit, lead = step * baseline.lead;
+          el.append(div("rows", `background:repeating-linear-gradient(rgb(0 200 185/.42) 0 1px,transparent 1px ${lead}px),repeating-linear-gradient(rgb(0 200 185/.16) 0 1px,transparent 1px ${step}px)`));
+        }
+        if (state.vertical) tracks(box.width, box.count, box.gap).forEach((track, i) => {
+          const column = div("col", `left:${px(track.start)};width:${px(track.end - track.start)}`), label = document.createElement("span");
+          label.textContent = String(i + 1);
+          column.append(label);
+          el.append(column);
+        });
+        return el;
+      },
+    })), ...marks.map(({ mark, rect }) => {
+      let text = `${mark.from}-${mark.to}` + (mark.fits ? "" : `  L ${mark.left.toFixed(1)}  R ${mark.right.toFixed(1)}`);
+      if (state.sizes) text += `  ${Math.round(rect.width)} x ${Math.round(rect.height)}  p ${short(spacing(mark.element, "padding"))}  m ${short(spacing(mark.element, "margin"))}`;
+      return {
+        key: JSON.stringify(["mark", mark.fits, text]),
+        place: place(rect.left, rect.top, rect.width, rect.height),
+        build: () => {
+          const el = div("mark", ""), label = document.createElement("span");
+          el.toggleAttribute("data-fits", mark.fits);
+          label.textContent = text;
+          el.append(label);
+          return el;
+        },
+      };
+    })]);
   }
 
   // ---- measure: box model of the element under the pointer; Alt+click pins one to measure from
@@ -243,13 +273,14 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
   panel.append(buttons[0]!, select, ...buttons.slice(1));
 
   function show() {
+    panel.toggleAttribute("data-off", !state.on);
     const options = [...new Set([...divisions, state.columns])].sort((a, b) => a - b);
     select.replaceChildren(...options.map(n => Object.assign(document.createElement("option"), { value: String(n), textContent: String(n), selected: n === state.columns })));
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(!!state[toggles[i]![0]])));
     cancelAnimationFrame(frame);
     drawn = ""; checked = 0;
     // Nothing runs while the grid is off.
-    if (state.on) frame = requestAnimationFrame(draw); else layer.replaceChildren();
+    if (state.on) frame = requestAnimationFrame(draw); else { kept = []; layer.replaceChildren(); }
     if (!state.on || !state.measure) { inspect.replaceChildren(); pinned = undefined; }
   }
   function set(patch: Partial<State>) {

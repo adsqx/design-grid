@@ -32,7 +32,7 @@ lines, rows, the audit and measuring. `?grid=12&baseline=1` opens a page with th
 
 | Option | Default | |
 |---|---|---|
-| `targets` | `main` | Boxes to draw on: `selector`, own `columns`, `gap`, `inset` (page margin) and `areas` (selector of the parts to audit) |
+| `targets` | `main` | Boxes to draw on: `selector`, own `columns`, `gap`, `inset` (page margin), `areas` (selector of the parts to audit) and `media` (use this target only while the query matches, e.g. four columns on phones) |
 | `columns` | 12 | Starting number of columns |
 | `divisions` | 2 3 4 6 8 12 16 24 | Choices in the panel |
 | `gap` | 20 | Pixels, a CSS length or a custom property such as `var(--space)` |
@@ -41,7 +41,8 @@ lines, rows, the audit and measuring. `?grid=12&baseline=1` opens a page with th
 | `shortcut` | `KeyG` | Pressed with Ctrl+Alt |
 
 The audit marks every laid out box: green with the columns it spans, red with the distance of each edge when it
-misses. Text lines and toolbars are ignored, and a box alone in its row is never marked red.
+misses. Text lines and toolbars are ignored, a box alone in its row is never marked red, and neither is the content
+of a card (a box with a border, a rounded fill or padding): it follows the card.
 
 **Sizes** adds width, height, padding and margin to every audit label at once; without it labels show only columns.
 
