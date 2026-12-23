@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Grid · Alignment lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 24px 96px;max-width:1072px;font:15px/1.5 system-ui,sans-serif;color:#14251e;background:#f6f7f2}
+header,.tools,article,.controls{display:flex;gap:12px;align-items:center}
+header{justify-content:space-between;border-bottom:1px solid #cad4ce;padding-bottom:22px;font-weight:650}
+.logo{display:inline-block;width:28px;height:24px;vertical-align:middle;margin-right:10px;background:repeating-linear-gradient(90deg,#153f31 0 7px,transparent 7px 10px)}
+h1{font-size:clamp(38px,6.8vw,72px);line-height:1.04;letter-spacing:-.06em;font-weight:620;margin:42px 0 14px}
+p{margin:8px 0 24px;max-width:69ch;color:#495f55}
+.tools{flex-wrap:wrap;justify-content:space-between}
+.controls{flex-wrap:wrap;gap:8px}
+label,button,select{font:600 14px system-ui}
+button,select{color:inherit;min-height:44px;background:white;border-radius:10px;padding:8px 16px;border:1px solid #cad4ce;cursor:pointer}
+button{color:#d7ff98;background:#153f31;border-color:#153f31}
+button:hover{background:#215d49}
+:disabled{opacity:.7;cursor:progress}
+small,th,output{font:12px/1.5 ui-monospace,monospace}
+table{width:100%;margin:16px 0 12px;border-collapse:collapse;font:15px/1.5 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:12px;background:white;border-bottom:1px solid #e1e6e2}
+th{background:#e8eee8;color:#40584d}
+td:first-child,th:first-child{text-align:left}
+tbody tr:last-child{font-weight:bold;color:#126346}
+#board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+article{min-width:0;min-height:100px;padding:28px 16px 15px;border-radius:8px;background:#fff;flex-wrap:wrap;gap:8px;color:#335347}
+article i{width:10px;height:10px;border-radius:50%;background:#32a078}
+article b{font:600 16px ui-monospace,monospace}
+article small{margin-left:auto}
+.shift{transform:translateX(3px);background:#ffebe7;color:#9e2439}
+.shift i{background:#cf4f64}
+h2{font-size:20px;letter-spacing:-.03em;margin:30px 0 4px}
+@media(max-width:740px){body{padding:calc(120px + env(safe-area-inset-top,0px)) 16px 80px}#board{grid-template-columns:repeat(2,minmax(0,1fr))}td,th{padding:9px 5px}header{font-size:14px}article{padding-inline:10px}}
+</style>
+<header><span><i class="logo"></i>Design Grid</span><small>Browser benchmark</small></header>
+<main>
+<h1>Alignment lab</h1>
+<p>One card in every eight is shifted 3 px. Run the audit to check every placement and measure how much work the overlay does while the page is still.</p>
+<div class="tools">
+  <div class="controls">
+    <label for="count">Cards</label>
+    <select id="count"><option>128</option><option selected>1000</option><option>4000</option></select>
+    <button id="run">Run benchmark</button>
+  </div>
+  <output id="status" aria-live="polite"></output>
+</div>
+<table aria-label="Benchmark results">
+<thead><tr><th>Build</th><th>Median (ms)</th><th>p95 (ms)</th><th>Idle reads</th></tr></thead>
+<tbody id="results"></tbody>
+</table>
+<small>5 warm-ups · 30 timed audits · 24 idle frames</small>
+<h2>Test surface</h2>
+<p>Toggle <strong>Columns</strong> to inspect the tracks, or <strong>Sizes</strong> to check spacing.</p>
+<section id="board" aria-label="Grid cards"></section>
+</main>
+<script src="/app.js"></script>
+</html>
