@@ -27,3 +27,10 @@ test('a different gap is reported with its distance', () => {
   assert.equal(f.from, 4);
   assert.ok(Math.abs(f.left) > 1);
 });
+
+test('nearest edges preserve first match on ties and arbitrary track order', () => {
+  const columns = [{start: 20, end: 30}, {start: 0, end: 10}, {start: 12, end: 18}];
+  assert.deepEqual(fit(16, 24, columns, 6), {from: 1, to: 1, left: -4, right: -6, fits: true});
+  assert.equal(fit(1, 2, []), undefined);
+  for (const n of [0, -1, 3.5, Infinity, NaN]) assert.deepEqual(tracks(200, n, 8), []);
+});
