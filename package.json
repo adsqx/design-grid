@@ -40,7 +40,8 @@
     "test:browser": "npm run build && node --test test/browser.mjs",
     "bench": "npm run build && node bench/run.mjs",
     "bench:browser": "npm run build && node bench/serve.mjs",
-    "bench:size": "npm run build && node bench/bundle.mjs"
+    "bench:size": "npm run build && node bench/bundle.mjs",
+    "bench:compare": "npm run build && node bench/compare.mjs"
   },
   "devDependencies": {
     "@angular/common": "20.3.26",
