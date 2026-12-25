@@ -1,17 +1,6 @@
 # Design Grid
 
-Inspect a page’s content boxes against a modular grid. Draw column guides and baseline rows, measure spacing, and check which cards miss a column edge. The core has no runtime dependencies. React, Angular and Solid each have an optional lifecycle adapter.
-
-## Try it locally
-
-From a repository checkout with Node 24, run the following commands.
-
-```sh
-npm ci
-npm run bench:browser
-```
-
-Open [the alignment lab](http://127.0.0.1:4173). Pick 128, 1,000 or 4,000 cards and run the benchmark. Every eighth card starting with the first is deliberately shifted 3 px. Turn on **Columns** to inspect the tracks, then **Sizes** to see spacing.
+A development overlay that checks a page against a column and baseline grid. It draws the columns on real content boxes, marks the cards that miss them and measures spacing. No runtime dependencies. One package, with optional lifecycle adapters for React, Angular and Solid.
 
 ## Install
 
@@ -19,7 +8,11 @@ Open [the alignment lab](http://127.0.0.1:4173). Pick 128, 1,000 or 4,000 cards 
 npm install --save-dev 'git+https://github.com/adsqx/design-grid.git'
 ```
 
-Load the overlay only in development. Call `mountDesignGrid` in the browser after the document body exists. This example uses Vite.
+Framework peers are optional: npm does not install a framework your project does not already have.
+
+## Use
+
+Load it in development only. It needs a browser and `document.body`. With Vite:
 
 ```ts
 if (import.meta.env.DEV) {
@@ -34,25 +27,20 @@ if (import.meta.env.DEV) {
 }
 ```
 
-To audit several regions against the same page grid, use a shared target.
+**Ctrl+Alt+G** toggles the grid. `?grid=12&baseline=1` in the URL shows it on load. The panel sets the column count and switches:
 
-```ts
-const grid = mountDesignGrid({
-  columns: 20,
-  targets: [{ selector: '.shell', gap: 'var(--gap)', inset: 'var(--page-pad)', areas: 'main, aside' }],
-});
-grid.set({ on: true, audit: true });
-const misses = grid.audit().filter(box => !box.fits);
-console.table(misses.map(({ element, left, right }) => ({ element, left, right })));
-```
+- **Columns**, **Rows**: the guides.
+- **Audit**: green boxes sit on the columns, red ones miss an edge, with the distance. **Sizes** adds size, padding and margin.
+- **Measure**: box model, gap, columns and font under the pointer. **Alt+click** pins a box; point at another to see the distance.
+
+The audit looks at grid and flex containers at least 90% as wide as the audited area. It skips small boxes and toolbars and the contents of cards (border, rounded fill or padding), and never reports a box that is alone in its row. If every card in a row misses by a similar amount, check `gap` first.
 
 ## Framework adapters
 
-Use **one** adapter in a development-only component. Each reads its options at mount and returns a getter for event handlers. It returns `undefined` before browser mount and after cleanup. The getter is nonreactive. Changing an inline options object during a React render leaves the same overlay in place. Use `grid()?.set(...)` to change panel state.
-
-### React 18 or 19
+Render one of these in a development-only component. Options are read at mount; to change targets, remount the component. The returned getter is not reactive and gives `undefined` until the browser has mounted. Nothing runs during server rendering.
 
 ```tsx
+// React 17+
 import { useDesignGrid } from '@adsq/design-grid/react';
 
 export function LayoutTools() {
@@ -61,27 +49,20 @@ export function LayoutTools() {
 }
 ```
 
-### Angular 20–22
-
-Call the helper in the component’s injection context. It mounts after the first browser render, outside Angular’s zone, and cleans up with the component.
-
 ```ts
+// Angular 17+, zoneless or zone.js
 import { Component } from '@angular/core';
 import { injectDesignGrid } from '@adsq/design-grid/angular';
 
-@Component({
-  selector: 'app-layout-tools',
-  template: '<button (click)="check()">Check layout</button>',
-})
+@Component({ selector: 'app-layout-tools', template: '<button (click)="check()">Check layout</button>' })
 export class LayoutTools {
   private readonly grid = injectDesignGrid({ gap: 16 });
   check() { this.grid()?.set({ on: true, audit: true }); }
 }
 ```
 
-### Solid 1.8+
-
 ```tsx
+// Solid 1.8+ and 2
 import { createDesignGrid } from '@adsq/design-grid/solid';
 
 export function LayoutTools() {
@@ -90,82 +71,102 @@ export function LayoutTools() {
 }
 ```
 
-## Overlay controls and API
+## Driving it from another tool
 
-**Ctrl+Alt+G** toggles the grid. The panel sets the column count and switches **Columns**, **Rows**, **Audit**, **Sizes** and **Measure**. Open a page with `?grid=12&baseline=1` to show guides immediately. The panel remembers choices in local storage when available.
+An editor can mount the overlay without its toolbar and toggle and stay in sync with the keyboard shortcut:
 
-**Audit** marks aligned boxes in green and reports each misaligned edge in red. Rows of 2, 3, 4 or 6 equal cards fit 12 tracks when the gaps match. Check the gap first if all cards in a row miss by similar amounts.
+```ts
+const grid = mountDesignGrid({ panel: false, onChange: state => editor.showGridState(state) });
+grid.set({ on: true, audit: true });
+```
 
-The audit checks grid and flex containers spanning at least 90% of the audited area. It skips small text boxes and toolbars, ignores the contents of cards with their own border, rounded fill or padding, and never flags a solitary box in a row as a miss. **Sizes** adds width, height, padding and margin to the labels.
+The overlay never takes pointer events away from the page, except on its own panel. While Measure is on, it handles Alt+click; a `window` capture listener that was added earlier and calls `preventDefault()` keeps that click.
 
-**Measure** shows the box under the pointer, including padding, margin, gap, columns, font and radius. **Alt+click** pins a box. Point to another box to see the distance between them.
+With the panel, `panelInset` keeps it clear of a sticky header or a docked sidebar:
+
+```ts
+mountDesignGrid({ panelInset: { top: 'var(--header-height)', left: 320 } });
+```
+
+## API
 
 | Method | Behavior |
 |---|---|
-| `set(patch)` | Changes any of `on`, `columns`, `vertical`, `baseline`, `audit`, `sizes`, `measure`. Repeated identical settings do no work. |
-| `state()` | Reads the current panel state. |
-| `audit()` | Measures synchronously, even with guides off. Each placement includes `element`, `target`, 1-based `from` and `to`, signed `left` and `right` offsets and `fits`. |
+| `set(patch)` | Changes any of `on`, `columns`, `vertical`, `baseline`, `audit`, `sizes`, `measure`. |
+| `state()` | The current state. |
+| `audit()` | Measures now, also with the overlay off: `element`, `target`, `from`, `to` (1-based columns), `left`, `right` (signed offsets), `fits`. |
 | `refresh()` | Redraws after a change the overlay cannot observe, such as an edit of an adopted stylesheet. |
-| `dispose()` | Removes the overlay, listeners, observers and pending frames. Safe to repeat. |
+| `dispose()` | Removes the overlay and every listener. |
 
-The pure `tracks(width, count, gap)` and `fit(start, end, tracks, tolerance?)` exports also work in Node.
+`tracks(width, count, gap)` and `fit(start, end, tracks, tolerance?)` are pure and also run in Node.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `targets` | `[{ selector: 'main' }]` | Each target can override `columns` and `gap`, add a horizontal `inset`, scope the audit with `areas`, or specify a `media` query. |
+| `targets` | `[{ selector: 'main' }]` | Boxes that carry a grid. Each may set `columns`, `gap`, a horizontal `inset`, `areas` to audit and a `media` query. |
 | `columns` | 12 | Initial number of columns |
 | `divisions` | 2, 3, 4, 6, 8, 12, 16, 24 | Choices in the panel |
-| `gap` | 20 | Pixels, CSS length or custom property such as `var(--space)` |
-| `baseline` | `{ unit: 8, lead: 3 }` | Thin line every 8 px, stronger every 24 px |
+| `gap` | 20 | Pixels, CSS length or `var(--name)` |
+| `baseline` | `{ unit: 8, lead: 3 }` | A line every 8 px, stronger every third |
 | `tolerance` | 1 | Allowed error in CSS pixels |
-| `shortcut` | `KeyG` | Keyboard code pressed with Ctrl+Alt |
-| `storageKey` | `design-grid` | Local storage key for panel state |
-| `live` | `false` | Track continuous motion on every frame, including CSS transforms |
-| `panel` | `true` | `false` mounts no toolbar or toggle; drive the overlay with `set()` |
-| `panelInset` | none | `{ top, right, bottom, left }` the panel leaves free, in pixels or CSS lengths such as `var(--header-height)` |
-| `onChange` | none | Called with the new state after a change from `set()`, the panel or the shortcut |
+| `shortcut` | `KeyG` | Key code pressed with Ctrl+Alt |
+| `storageKey` | `design-grid` | Local storage key for the state |
+| `live` | `false` | Follow continuous motion on every frame |
+| `panel` | `true` | `false` mounts no toolbar or toggle |
+| `panelInset` | none | `{ top, right, bottom, left }` the panel leaves free; numbers are pixels |
+| `onChange` | none | Receives the state after a change from `set()`, the panel or the shortcut |
 
-## Rendering cost
+The overlay draws again only after layout changes, DOM mutations, scrolling and resizing, at most once per frame. Use `live: true` for motion that fires no event.
 
-While hidden, the overlay keeps its toggle available and stops observing the page. When visible, layout changes, DOM mutations, scrolling, media queries and resize events schedule work at most once per frame. The overlay reuses the measured rectangles during an audit and keeps unchanged nodes in a shadow root. Row matching uses a lazy index of 2 px vertical bands, including neighbors across a band boundary.
+## Size
 
-The default mode sleeps when the page settles. For animations, CSSOM edits or other position changes that emit no observed event, opt into `live: true`. This continuously updates positions and refreshes the audit at least every 400 ms while frames are available.
+Bytes, esbuild 0.28.2, ES2022, minified, gzip -9, framework external. **Initial** is what loads with the entry when the bundler splits code; the **Measure chunk** loads the first time Measure is switched on.
 
-## Reproduce the measurements
-
-```sh
-npm test
-npx playwright install chromium
-npm run test:browser
-npm run bench
-npm run bench:size
-```
-
-Set `CHROMIUM_PATH` to use an existing Chromium executable for the CLI and browser tests. Add `-- --compare` to any benchmark command to build the historical revision with the same esbuild settings. This requires commit `54859b9` in local Git history. The benchmark never switches branches.
-
-```sh
-npm run bench -- --compare
-npm run bench:browser -- --compare
-npm run bench:size -- --compare
-```
-
-### Sample results
-
-Chromium 158.0.8127.0 headless, 1280 × 800, Node 24.24.0, minified ES2022 bundles. The same 1,000-card grid in both builds produced 875 aligned placements and 125 misses. Each run checked placements, counted fixture `getBoundingClientRect()` calls over 24 idle frames, removed the counter, warmed up five times and timed 30 synchronous `audit()` calls. Each cell below reports the median of three runs.
-
-| Build | Median audit | p95 audit | Idle reads |
+| Entry | Initial | Initial gzip | Measure chunk gzip |
 |---|---:|---:|---:|
-| `54859b9` | 40.85 ms | 82.5 ms | 25,025 |
-| Current | 5.50 ms | 11.2 ms | 0 |
+| Core | 10,958 | 5,314 | 1,748 |
+| React with core | 11,148 | 5,391 | 1,748 |
+| Angular with core | 11,317 | 5,478 | 1,748 |
+| Solid with core | 11,121 | 5,395 | 1,748 |
 
-The measured median audit took about 7.4× less time on this fixture. Timings depend on the DOM, machine load and browser. Idle read counts for the historical build also depend on how often its 400 ms timer fires.
+Without code splitting the core is one file of 14,682 bytes, 6,496 gzip.
 
-| Entry | Minified bytes | Gzip bytes |
-|---|---:|---:|
-| Core at `54859b9` | 11,865 | 5,012 |
-| Core | 13,748 | 6,082 |
-| React with core | 13,940 | 6,163 |
-| Angular with core | 13,954 | 6,197 |
-| Solid with core | 13,864 | 6,136 |
+Other grid overlays on npm, bundled the same way. They draw columns from their configuration; none of them audits or measures the page's boxes.
 
-Size measurements use esbuild 0.28.2, ESM, gzip level 9 and external framework peers. The current core adds 1,070 gzip bytes for event-driven scheduling, responsive controls and the audit changes. The test tools and framework packages are development dependencies.
+| Package | Gzip bytes | Also has |
+|---|---:|---|
+| `grid-debug-overlay` 1.0.7 | 1,556 | toggle button |
+| `react-grid-overlay` 1.0.3 (React 16 only) | 2,206 | rows, settings box |
+| Design Grid, initial | 5,314 | audit, panel (measure: +1,748) |
+| `@layout-lib/core` 0.3.0 | 5,978 | breakpoints, settings panel, themes, CSS export |
+| `grid-overlay` 1.3.0 | 10,142 | breakpoints, draggable control |
+
+If you only need column lines, the first two are much smaller. With Measure loaded, Design Grid (7,062 in two files) is larger than `@layout-lib/core`.
+
+## Speed
+
+`audit()` on 1,000 cards, 125 of them shifted off the grid. Chromium 159.0.8154.112 headless, 1280×800, Node 22.24.0, 5 warm-ups and 30 timed calls; medians of three runs. Idle reads are `getBoundingClientRect()` calls on the cards over 24 frames with nothing changing. `54859b9` is the last version that polled.
+
+| Build | Median | p95 | Idle reads |
+|---|---:|---:|---:|
+| `54859b9` | 23.6 ms | 50.4 ms | 25,025 |
+| Current | 2.05 ms | 5.7 ms | 0 |
+
+Timings depend on the machine and the DOM.
+
+## Develop and reproduce
+
+Node 22.18 or newer. Set `CHROMIUM_PATH` to use an installed Chromium, or run `npx playwright install chromium`.
+
+```sh
+npm ci
+npm test
+npm run test:browser
+npm run bench:size -- --compare
+npm run bench:compare              # other packages from npm
+npm run bench -- --compare
+npm run bench:browser -- --compare # the same benchmark as a page on http://127.0.0.1:4173
+```
+
+`--compare` builds commit `54859b9` from the local Git history.
+
+The adapters were checked with production builds and server rendering with hydration on React 17.0.2, 18.3.1 and 19.3.1, Angular 17.3.12, 19.2.25 and 22.3.4 (with and without zone.js) and Solid 1.9.21 and 2.0.6. The repository tests run React 19.2, Angular 20.3 and Solid 1.9 and 2.0.
