@@ -162,6 +162,46 @@ for (const name of ['angular', 'react', 'solid']) {
   });
 }
 
+test('React hydrates server markup with one overlay', async t => {
+  const page = await setup(t, apps);
+  await page.evaluate(() => window.apps.reactHydrate());
+  await page.waitForFunction(() => window.getGrid?.(), null, {timeout: 3000});
+  assert.deepEqual(await page.evaluate(() => [serverHosts, recovered, document.querySelectorAll('[data-design-grid]').length]), [0, [], 1]);
+  await page.evaluate(() => stopApp());
+  assert.equal(await page.locator('[data-design-grid]').count(), 0);
+});
+
+test('Angular with zone.js runs no change detection for the overlay, but reports changes inside the zone', async t => {
+  const page = await setup(t, apps);
+  await page.evaluate(() => window.apps.angularZone());
+  await page.waitForFunction(() => window.getGrid?.(), null, {timeout: 3000});
+  // As from a click handler of the component.
+  await page.evaluate(async () => {
+    zone.run(() => getGrid().set({ on: true, measure: true }));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    window.turns = 0;
+  });
+  for (let i = 1; i <= 10; i++) await page.mouse.move(20 * i, 30);
+  assert.deepEqual(await page.evaluate(() => [inZone, turns]), [true, 0]);
+});
+
+test('the Solid adapter mounts and releases under Solid 2', async t => {
+  const script = (await build({
+    stdin: { resolveDir: '.', contents: `
+      import { createRoot } from 'solid-js';
+      import { createDesignGrid } from '@adsq/design-grid/solid';
+      window.start = () => createRoot(dispose => { window.getGrid = createDesignGrid(); window.stopApp = dispose; });
+    ` },
+    alias: { 'solid-js': 'solid-js-2' }, write: false, bundle: true,
+  })).outputFiles[0].text;
+  const page = await setup(t, script);
+  await page.evaluate(() => start());
+  await page.waitForFunction(() => window.getGrid?.(), null, {timeout: 3000});
+  assert.equal(await page.locator('[data-design-grid]').count(), 1);
+  await page.evaluate(() => stopApp());
+  assert.equal(await page.locator('[data-design-grid]').count(), 0);
+});
+
 test('benchmark verifies the fixture on narrow screens with no idle reads', async t => {
   const { server, url } = await serve();
   const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
