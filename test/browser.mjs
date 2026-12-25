@@ -194,3 +194,74 @@ test('live mode follows CSS transforms and stops when disabled', async t => {
   });
   assert.deepEqual(positions, [18, 33, false]);
 });
+
+test('a host drives the overlay without its panel and hears every change', async t => {
+  const page = await setup(t);
+  const data = await page.evaluate(async () => {
+    const seen = [];
+    mount({ panel: false, onChange: state => seen.push([state.on, state.columns]) });
+    const controls = () => root.querySelectorAll('button,select,.panel').length;
+    const before = controls();
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', ctrlKey: true, altKey: true }));
+    grid.set({ columns: 8 });
+    grid.set({ columns: 8 });
+    await settle();
+    return { before, after: controls(), seen, columns: root.querySelectorAll('.col').length };
+  });
+  assert.deepEqual(data, { before: 0, after: 0, seen: [[true, 12], [true, 8]], columns: 8 });
+});
+
+test('the overlay never stands between another tool and the page', async t => {
+  const page = await setup(t);
+  await page.evaluate(async () => {
+    const points = [];
+    for (let x = 5; x < innerWidth; x += 40) for (let y = 5; y < innerHeight; y += 40) points.push([x, y]);
+    const hits = () => points.map(([x, y]) => document.elementFromPoint(x, y));
+    window.claimed = [];
+    // Registered before measure mode, as an editor that mounts first would be.
+    addEventListener('click', event => {
+      if (event.target.tagName === 'ARTICLE') { event.preventDefault(); claimed.push(event.altKey); }
+    }, true);
+    document.addEventListener('click', event => claimed.push('document:' + event.target.tagName));
+    const bare = hits();
+    mount({ panel: false });
+    grid.set({ on: true, audit: true, baseline: true, measure: true });
+    await settle();
+    window.same = hits().every((element, i) => element === bare[i]);
+  });
+  assert.equal(await page.evaluate(() => same), true);
+  await page.keyboard.down('Alt');
+  await page.mouse.click(40, 40);
+  await page.mouse.move(60, 50);
+  const data = await page.evaluate(async () => {
+    await settle();
+    return { claimed, pins: root.querySelectorAll('.pin').length, tip: root.querySelectorAll('.tip').length };
+  });
+  assert.deepEqual(data, { claimed: [true, 'document:ARTICLE'], pins: 0, tip: 1 });
+  await page.mouse.click(600, 600);
+  await page.keyboard.up('Alt');
+  await page.mouse.move(60, 52);
+  assert.deepEqual(await page.evaluate(async () => {
+    await settle();
+    return [claimed.length, root.querySelectorAll('.pin').length];
+  }), [2, 1]);
+});
+
+test('the panel respects insets for a sticky header and docked UI', async t => {
+  const page = await setup(t);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--header', '56px');
+    mount({ panelInset: { top: 'var(--header)', left: 320, bottom: 40, right: 0 } });
+    grid.set({ on: true });
+  });
+  const panel = () => page.getByRole('group', { name: 'Design grid' }).boundingBox();
+  const wide = await panel();
+  assert.equal(wide.x, 332);
+  assert.equal(wide.y + wide.height, 720 - 52);
+  await page.evaluate(() => { grid.dispose(); mount({ panelInset: { top: 'var(--header)' } }); });
+  await page.setViewportSize({ width: 390, height: 720 });
+  const narrow = await panel();
+  assert.equal(narrow.y, 64);
+  assert.ok(narrow.x >= 0 && narrow.x + narrow.width <= 390);
+});

@@ -31,6 +31,12 @@ export type GridOptions = {
   storageKey?: string;
   /** Follow CSS transforms and other continuous motion on every frame. */
   live?: boolean;
+  /** `false` mounts no toolbar or toggle: the host drives the overlay with `set()`. */
+  panel?: boolean;
+  /** Space the panel leaves free at the viewport edges, e.g. a sticky header or a docked editor. Numbers are pixels. */
+  panelInset?: { top?: number | string; right?: number | string; bottom?: number | string; left?: number | string };
+  /** Called after every change of state: from `set()`, the panel or the shortcut. */
+  onChange?(state: Readonly<State>): void;
 };
 /** A box measured against the columns; `fits` is false when an edge is further than the tolerance. */
 export type Placement = Fit & { element: Element; target: string };
@@ -39,9 +45,11 @@ export type DesignGrid = {
   state(): Readonly<State>;
   /** Every box laid out in the audited areas, with the columns it spans and the distance of its edges. */
   audit(): Placement[];
+  /** Redraw after a change the overlay cannot observe, such as an edit of an adopted stylesheet. */
+  refresh(): void;
   dispose(): void;
 };
-type State = { on: boolean; columns: number; vertical: boolean; baseline: boolean; audit: boolean; sizes: boolean; measure: boolean };
+export type State = { on: boolean; columns: number; vertical: boolean; baseline: boolean; audit: boolean; sizes: boolean; measure: boolean };
 
 /** Mounts the overlay. Load it in development only, see the README; it adds nothing to the page itself. */
 export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
@@ -64,7 +72,11 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
   panel.className = "panel";
   panel.setAttribute("role", "group");
   panel.setAttribute("aria-label", "Design grid");
-  root.append(style, layer, panel);
+  root.append(style, layer);
+  if (options.panel !== false) root.append(panel);
+  for (const [side, value] of Object.entries(options.panelInset ?? {})) {
+    host.style.setProperty("--dg-" + side, typeof value === "number" ? value + "px" : value);
+  }
   document.body.append(host);
 
   // Only complex lengths need a temporary child. Invalidate those measurements on layout changes.
@@ -217,7 +229,7 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
   // ---- measure: box model of the element under the pointer; Alt+click pins one to measure from
   const inspect = document.createElement("div");
   inspect.setAttribute("aria-hidden", "true");
-  root.insertBefore(inspect, panel);
+  layer.after(inspect);
   let pinned: Element | undefined;
   function measureAt(x: number, y: number) {
     const element = document.elementFromPoint(x, y);
@@ -263,7 +275,8 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     pointer = requestAnimationFrame(() => measureAt(event.clientX, event.clientY));
   };
   const pin = (event: MouseEvent) => {
-    if (!state.on || !state.measure || !event.altKey) return;
+    // Leave the click to the panel, or to a tool that already claimed it.
+    if (!state.on || !state.measure || !event.altKey || event.defaultPrevented || event.composedPath().includes(host)) return;
     event.preventDefault(); event.stopPropagation();
     const element = document.elementFromPoint(event.clientX, event.clientY) ?? undefined;
     pinned = element === pinned ? undefined : element;
@@ -341,12 +354,13 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     state = { ...state, ...patch };
     try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* this visit only */ }
     show();
+    options.onChange?.(state);
   }
   const key = (event: KeyboardEvent) => { if (event.ctrlKey && event.altKey && event.code === shortcut) { event.preventDefault(); set({ on: !state.on }); } };
   addEventListener("keydown", key);
   show();
   return {
-    set, audit, state: () => state,
+    set, audit, refresh, state: () => state,
     dispose() {
       if (disposed) return;
       disposed = true;

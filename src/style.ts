@@ -17,7 +17,7 @@ export const css = `
 .tip{max-width:min(420px,90vw);padding:9px 11px;border-radius:9px;font:11px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .gap{background:var(--accent);color:#101820;font:600 10px/14px var(--mono);text-align:center}
 .gap span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 4px;border-radius:3px;background:var(--accent);white-space:nowrap}
-.panel{box-sizing:border-box;position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 24px);display:flex;gap:4px;align-items:center;padding:6px;border-radius:14px;font:600 12px/1 system-ui;pointer-events:auto}
+.panel{box-sizing:border-box;position:fixed;left:calc(12px + var(--dg-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px) + var(--dg-bottom,0px));max-width:calc(100vw - 24px - var(--dg-left,0px) - var(--dg-right,0px));display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;border-radius:14px;font:600 12px/1 system-ui;pointer-events:auto}
 button,select{box-sizing:border-box;min-height:34px;padding:7px 10px;border:0;border-radius:8px;color:#d4dce6;background:#ffffff0e;font:inherit;cursor:pointer}
 button:hover,select:hover{background:#ffffff21;color:white}
 button[aria-pressed=true]{background:var(--accent);color:#18210e}
@@ -25,7 +25,7 @@ button:focus-visible,select:focus-visible{outline:2px solid #8fc0ff;outline-offs
 select{font-family:var(--mono)}
 option{background:#151c24;color:white}
 @media(max-width:620px){
- .panel{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:max-content;flex-wrap:wrap;justify-content:center}
+ .panel{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px) + var(--dg-top,0px));left:calc(50% + (var(--dg-left,0px) - var(--dg-right,0px))/2);transform:translateX(-50%);width:max-content;justify-content:center}
  .panel[data-off]>:not(:first-child){display:none}
  button,select{min-height:38px}
 }

@@ -105,6 +105,7 @@ The audit checks grid and flex containers spanning at least 90% of the audited a
 | `set(patch)` | Changes any of `on`, `columns`, `vertical`, `baseline`, `audit`, `sizes`, `measure`. Repeated identical settings do no work. |
 | `state()` | Reads the current panel state. |
 | `audit()` | Measures synchronously, even with guides off. Each placement includes `element`, `target`, 1-based `from` and `to`, signed `left` and `right` offsets and `fits`. |
+| `refresh()` | Redraws after a change the overlay cannot observe, such as an edit of an adopted stylesheet. |
 | `dispose()` | Removes the overlay, listeners, observers and pending frames. Safe to repeat. |
 
 The pure `tracks(width, count, gap)` and `fit(start, end, tracks, tolerance?)` exports also work in Node.
@@ -120,6 +121,9 @@ The pure `tracks(width, count, gap)` and `fit(start, end, tracks, tolerance?)` e
 | `shortcut` | `KeyG` | Keyboard code pressed with Ctrl+Alt |
 | `storageKey` | `design-grid` | Local storage key for panel state |
 | `live` | `false` | Track continuous motion on every frame, including CSS transforms |
+| `panel` | `true` | `false` mounts no toolbar or toggle; drive the overlay with `set()` |
+| `panelInset` | none | `{ top, right, bottom, left }` the panel leaves free, in pixels or CSS lengths such as `var(--header-height)` |
+| `onChange` | none | Called with the new state after a change from `set()`, the panel or the shortcut |
 
 ## Rendering cost
 
