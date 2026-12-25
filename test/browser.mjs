@@ -305,3 +305,23 @@ test('the panel respects insets for a sticky header and docked UI', async t => {
   assert.equal(narrow.y, 64);
   assert.ok(narrow.x >= 0 && narrow.x + narrow.width <= 390);
 });
+
+test('measure loads on first use and follows fast toggling', async t => {
+  const page = await setup(t);
+  await page.evaluate(async () => {
+    mount({ panel: false });
+    grid.set({ on: true, measure: true });
+    grid.set({ measure: false });
+    grid.set({ measure: true });
+    await settle();
+  });
+  const views = () => page.evaluate(async () => { await settle(); return [root.querySelectorAll('style').length, root.querySelectorAll('.tip').length]; });
+  await page.mouse.move(60, 40);
+  assert.deepEqual(await views(), [2, 1]);
+  await page.evaluate(() => grid.set({ measure: false }));
+  await page.mouse.move(70, 40);
+  assert.deepEqual(await views(), [1, 0]);
+  await page.evaluate(() => { grid.set({ measure: true }); grid.dispose(); });
+  await page.mouse.move(80, 40);
+  assert.deepEqual(await views(), [1, 0]);
+});

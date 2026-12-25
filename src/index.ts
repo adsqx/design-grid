@@ -1,5 +1,6 @@
 import { scan, type Box } from "./audit.js";
 import { css } from "./style.js";
+import { div, px, short, spacing } from "./dom.js";
 import { fit, tracks, type Fit } from "./geometry.js";
 export { fit, tracks, type Fit, type Track } from "./geometry.js";
 
@@ -138,15 +139,6 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     return scan(boxes(), tolerance);
   }
 
-  const sides = ["top", "right", "bottom", "left"] as const;
-  /** Four sides in CSS shorthand order, as computed: 18 or "18 20 18 20". */
-  function spacing(element: Element, name: "padding" | "margin") {
-    const look = getComputedStyle(element);
-    return sides.map(side => Math.round((parseFloat(look.getPropertyValue(`${name}-${side}`)) || 0) * 10) / 10);
-  }
-  const short = (v: number[]) => v[0] === v[2] && v[1] === v[3] ? v[0] === v[1] ? String(v[0]) : `${v[0]} ${v[1]}` : v.join(" ");
-  const div = (className: string, look: string) => { const el = document.createElement("div"); el.className = className; el.style.cssText = look; return el; };
-  const px = (value: number) => Math.round(value * 100) / 100 + "px";
   // Read before writing. Retain each node while its contents are the same, including on scroll.
   type Item = { key: string; place: string; build: () => HTMLElement };
   const kept: { key: string; place: string; el: HTMLElement }[] = [];
@@ -226,65 +218,9 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     if (options.live) schedule();
   }
 
-  // ---- measure: box model of the element under the pointer; Alt+click pins one to measure from
-  const inspect = document.createElement("div");
-  inspect.setAttribute("aria-hidden", "true");
-  layer.after(inspect);
-  let pinned: Element | undefined;
-  function measureAt(x: number, y: number) {
-    const element = document.elementFromPoint(x, y);
-    if (!element || element === host || element === document.documentElement) { inspect.replaceChildren(); return; }
-    const rect = element.getBoundingClientRect(), look = getComputedStyle(element);
-    const padding = spacing(element, "padding"), margin = spacing(element, "margin"), around = margin.map(v => Math.max(0, v));
-    const box = (className: string, r: { left: number; top: number; width: number; height: number }, widths: number[]) =>
-      div(className, `left:${px(r.left)};top:${px(r.top)};width:${px(r.width)};height:${px(r.height)};border-width:${widths.map(v => v + "px").join(" ")}`);
-    const name = element.tagName.toLowerCase() + (element.id ? "#" + element.id : "") + [...element.classList].slice(0, 2).map(c => "." + c).join("");
-    const place = boxes().find(b => b.element.contains(element)), on = place && fit(rect.left - place.left, rect.right - place.left, tracks(place.width, place.count, place.gap), tolerance);
-    const lines = [`${name}   ${Math.round(rect.width * 10) / 10} x ${Math.round(rect.height * 10) / 10}`, `padding ${short(padding)}   margin ${short(margin)}`];
-    if (/grid|flex/.test(look.display)) lines.push(`${look.display}   gap ${look.rowGap === look.columnGap ? look.rowGap : look.rowGap + " " + look.columnGap}`);
-    if (on) lines.push(`columns ${on.from}-${on.to}` + (on.fits ? "" : `   off L ${on.left.toFixed(1)}  R ${on.right.toFixed(1)}`));
-    lines.push(`font ${look.fontSize}/${look.lineHeight} ${look.fontWeight}   radius ${look.borderTopLeftRadius}`);
-    const tip = div("tip", "");
-    tip.textContent = lines.join("\n");
-    const parts = [box("margin", { left: rect.left - around[3]!, top: rect.top - around[0]!, width: rect.width + around[1]! + around[3]!, height: rect.height + around[0]! + around[2]! }, around), box("pad", rect, padding), tip];
-    if (pinned?.isConnected) {
-      const from = pinned.getBoundingClientRect();
-      parts.push(div("pin", `left:${px(from.left)};top:${px(from.top)};width:${px(from.width)};height:${px(from.height)}`));
-      const bar = (left: number, top: number, width: number, height: number, value: number) => {
-        const el = div("gap", `left:${px(left)};top:${px(top)};width:${px(width)};height:${px(height)}`), label = document.createElement("span");
-        label.textContent = String(Math.round(value * 10) / 10);
-        el.append(label);
-        parts.push(el);
-      };
-      const midY = Math.max(from.top, rect.top) + Math.max(0, Math.min(from.bottom, rect.bottom) - Math.max(from.top, rect.top)) / 2;
-      const midX = Math.max(from.left, rect.left) + Math.max(0, Math.min(from.right, rect.right) - Math.max(from.left, rect.left)) / 2;
-      if (rect.left >= from.right) bar(from.right, midY, rect.left - from.right, 1, rect.left - from.right);
-      else if (from.left >= rect.right) bar(rect.right, midY, from.left - rect.right, 1, from.left - rect.right);
-      if (rect.top >= from.bottom) bar(midX, from.bottom, 1, rect.top - from.bottom, rect.top - from.bottom);
-      else if (from.top >= rect.bottom) bar(midX, rect.bottom, 1, from.top - rect.bottom, from.top - rect.bottom);
-    }
-    inspect.replaceChildren(...parts);
-    const size = tip.getBoundingClientRect();
-    tip.style.left = px(Math.max(8, Math.min(x + 16, innerWidth - size.width - 8)));
-    tip.style.top = px(y + 18 + size.height > innerHeight ? Math.max(8, y - size.height - 12) : y + 18);
-  }
-  let pointer = 0;
-  const move = (event: PointerEvent) => {
-    if (!state.on || !state.measure) return;
-    cancelAnimationFrame(pointer);
-    pointer = requestAnimationFrame(() => measureAt(event.clientX, event.clientY));
-  };
-  const pin = (event: MouseEvent) => {
-    // Leave the click to the panel, or to a tool that already claimed it.
-    if (!state.on || !state.measure || !event.altKey || event.defaultPrevented || event.composedPath().includes(host)) return;
-    event.preventDefault(); event.stopPropagation();
-    const element = document.elementFromPoint(event.clientX, event.clientY) ?? undefined;
-    pinned = element === pinned ? undefined : element;
-    measureAt(event.clientX, event.clientY);
-  };
   // The shadow root is outside of this observation tree. Ignore our own length probes, too.
   let mutations: MutationObserver | undefined, resize: ResizeObserver | undefined;
-  let watching = false, measuring = false;
+  let watching = false;
   function watch(on: boolean) {
     if (watching === on) return;
     watching = on;
@@ -309,19 +245,19 @@ export function mountDesignGrid(options: GridOptions = {}): DesignGrid {
     document.fonts?.[listen]("loadingdone", refresh);
     for (const query of queries) query?.[listen]("change", refresh);
   }
+  let measuring = false, stopMeasure: (() => void) | undefined;
   function watchPointer(on: boolean) {
     if (measuring === on) return;
     measuring = on;
-    if (on) {
-      addEventListener("pointermove", move, { passive: true });
-      addEventListener("click", pin, true);
-    } else {
-      removeEventListener("pointermove", move);
-      removeEventListener("click", pin, true);
-      cancelAnimationFrame(pointer);
-      inspect.replaceChildren();
-      pinned = undefined;
+    if (!on) {
+      stopMeasure?.();
+      stopMeasure = undefined;
+      return;
     }
+    import("./measure.js").then(({ startMeasure }) => {
+      // It may have been switched off, or off and on again, while loading.
+      if (measuring) stopMeasure ??= startMeasure(layer, host, boxes, tolerance);
+    }, () => { measuring = false; });
   }
 
   const toggles: [keyof State, string, string][] = [["on", "Grid", "Ctrl+Alt+" + shortcut.replace(/^Key/, "")], ["vertical", "Columns", "Column lines"], ["baseline", "Rows", "Baseline rhythm"], ["audit", "Audit", "Mark every box: green on the columns, red off them"], ["sizes", "Sizes", "Add size, padding and margin to the audit labels"], ["measure", "Measure", "Size, padding, margin, gap and font under the pointer; Alt+click pins a box to measure from"]];
