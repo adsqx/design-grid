@@ -1,5 +1,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
 import { bundle } from '../bench/bundle.mjs';
@@ -185,19 +189,78 @@ test('Angular with zone.js runs no change detection for the overlay, but reports
   assert.deepEqual(await page.evaluate(() => [inZone, turns]), [true, 0]);
 });
 
-test('the Solid adapter mounts and releases under Solid 2', async t => {
-  const script = (await build({
-    stdin: { resolveDir: '.', contents: `
-      import { createRoot } from 'solid-js';
-      import { createDesignGrid } from '@adsq/design-grid/solid';
-      window.start = () => createRoot(dispose => { window.getGrid = createDesignGrid(); window.stopApp = dispose; });
-    ` },
-    alias: { 'solid-js': 'solid-js-2' }, write: false, bundle: true,
-  })).outputFiles[0].text;
-  const page = await setup(t, script);
-  await page.evaluate(() => start());
-  await page.waitForFunction(() => window.getGrid?.(), null, {timeout: 3000});
-  assert.equal(await page.locator('[data-design-grid]').count(), 1);
+/** The app of test/solid2, compiled for a page or a server, with the Solid 2 that is installed beside it. */
+async function solid2(contents, { server = false, dev = false } = {}) {
+  const { transformAsync } = await import('./solid2/node_modules/@solidjs/compiler/index.js');
+  const jsx = { name: 'solid-2-jsx', setup(run) {
+    run.onLoad({ filter: /\.jsx$/ }, async ({ path }) => ({ contents: (await transformAsync(await readFile(path, 'utf8'), { filename: path, generate: server ? 'ssr' : 'dom', hydratable: true })).code }));
+    // The adapter is the package around this folder, and has to get the same Solid as the page.
+    run.onResolve({ filter: /^(@adsq\/|solid-js$)/ }, ({ path, kind, pluginData }) => pluginData ? undefined : run.resolve(path, { kind, resolveDir: path === 'solid-js' ? solid2Folder : '.', pluginData: true }));
+  } };
+  return (await build({ stdin: { contents, resolveDir: solid2Folder }, plugins: [jsx], write: false, bundle: true,
+    platform: server ? 'node' : 'browser', format: server ? 'esm' : 'iife', conditions: dev ? ['development'] : [] })).outputFiles[0].text;
+}
+const solid2Folder = fileURLToPath(new URL('./solid2', import.meta.url));
+before(() => {
+  if (!existsSync(solid2Folder + '/node_modules/solid-js')) execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: solid2Folder, stdio: 'inherit' });
+});
+
+for (const dev of [true, false]) test(`an app on Solid 2 owns one overlay, ${dev ? 'development' : 'production'} build`, async t => {
+  const page = await setup(t, ';');
+  const said = [];
+  page.on('console', message => { if (['warning', 'error'].includes(message.type())) said.push(message.text()); });
+  await page.addScriptTag({ content: await solid2(`
+    import { version } from 'solid-js/package.json';
+    import { createComponent, render } from '@solidjs/web';
+    import { App } from './page.jsx';
+    window.changes = []; window.version = version;
+    window.stopApp = render(() => createComponent(App, { columns: 6 }), document.querySelector('demo-root'));
+  `, { dev }) });
+  await page.waitForFunction(() => window.getGrid?.(), null, { timeout: 3000 });
+  assert.match(await page.evaluate(() => version), /^2\./);
+  const overlays = page.locator('[data-design-grid]'), press = name => page.getByRole('button', { name, exact: true }).click();
+  assert.equal(await overlays.count(), 1);
+  // The page changes and the overlay follows: columns on the drawn section, twelve pixels apart.
+  await press('Add');
+  await page.evaluate(() => settle());
+  assert.equal(await page.locator('.cards p').count(), 4);
+  assert.deepEqual(await page.evaluate(() => {
+    const cards = document.querySelector('.cards').getBoundingClientRect(), all = [...document.querySelector('[data-design-grid]').shadowRoot.querySelectorAll('.col')].map(one => one.getBoundingClientRect());
+    return [all.length, all[0].left === cards.left, Math.round(all[1].left - all[0].right), changes.at(-1)];
+  }), [6, true, 12, true]);
+  // Away with its component, and a new one with the next.
+  await page.evaluate(() => { window.first = getGrid(); });
+  await press('Hide');
+  await page.getByRole('button', { name: 'Show', exact: true }).waitFor();
+  assert.equal(await overlays.count(), 0);
+  await press('Show');
+  await page.waitForFunction(() => window.getGrid?.(), null, { timeout: 3000 });
+  assert.deepEqual([await overlays.count(), await page.evaluate(() => getGrid() === first)], [1, false]);
+  await page.evaluate(() => stopApp());
+  assert.equal(await overlays.count(), 0);
+  assert.equal(await page.evaluate(() => getGrid()), undefined);
+  assert.deepEqual(said, []);
+});
+
+test('Solid 2 hydrates server markup with one overlay', async t => {
+  const server = await solid2(`
+    import { createComponent, renderToString } from '@solidjs/web';
+    import { App } from './page.jsx';
+    export const html = renderToString(() => createComponent(App, { columns: 6 }));
+  `, { server: true });
+  const { html } = await import('data:text/javascript,' + encodeURIComponent(server));
+  assert.match(html, /<section[^>]*class="cards"/);
+  assert.doesNotMatch(html, /data-design-grid/);
+  const page = await setup(t, ';');
+  await page.evaluate(html => { document.querySelector('demo-root').innerHTML = html; window.section = document.querySelector('.cards'); }, html);
+  await page.addScriptTag({ content: await solid2(`
+    import { createComponent, hydrate } from '@solidjs/web';
+    import { App } from './page.jsx';
+    window._$HY ??= { events: [], completed: new WeakSet(), r: {}, fe() {} };
+    window.stopApp = hydrate(() => createComponent(App, { columns: 6 }), document.querySelector('demo-root'));
+  `) });
+  await page.waitForFunction(() => window.getGrid?.(), null, { timeout: 3000 });
+  assert.deepEqual(await page.evaluate(() => [section === document.querySelector('.cards'), document.querySelectorAll('.cards').length, document.querySelectorAll('[data-design-grid]').length]), [true, 1, 1]);
   await page.evaluate(() => stopApp());
   assert.equal(await page.locator('[data-design-grid]').count(), 0);
 });

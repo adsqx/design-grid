@@ -169,4 +169,4 @@ npm run bench:browser -- --compare # the same benchmark as a page on http://127.
 
 `--compare` builds commit `54859b9` from the local Git history.
 
-The adapters were checked with production builds and server rendering with hydration on React 17.0.2, 18.3.1 and 19.3.1, Angular 17.3.12, 19.2.25 and 22.3.4 (with and without zone.js) and Solid 1.9.21 and 2.0.6. The repository tests run React 19.2, Angular 20.3 and Solid 1.9 and 2.0.
+The adapters were checked with production builds and server rendering with hydration on React 17.0.2, 18.3.1 and 19.3.1, Angular 17.3.12, 19.2.25 and 22.3.4 (with and without zone.js) and Solid 1.9.21 and 2.0.6. The repository tests run React 19.2, Angular 20.3, Solid 1.9 and an app on Solid 2.0.6 (development and production builds, hydration).

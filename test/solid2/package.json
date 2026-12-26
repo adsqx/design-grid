@@ -1,0 +1,11 @@
+{
+  "name": "design-grid-on-solid-2",
+  "private": true,
+  "type": "module",
+  "description": "Solid 2 for the browser test, beside the Solid 1.9 of the repository root.",
+  "dependencies": {
+    "@solidjs/compiler": "2.0.5",
+    "@solidjs/web": "2.0.6",
+    "solid-js": "2.0.6"
+  }
+}
